@@ -182,6 +182,9 @@ h2{font-size:19px;margin:18px 0 10px;color:var(--p)}
 @keyframes cf{to{top:105%;transform:rotate(720deg)}}
 .qimg{font-size:96px;text-align:center;line-height:1.2;margin:4px 0}.qimg svg{width:110px;height:110px}
 .kid .qq{font-size:26px}
+.arw{font-size:19px;font-weight:700;color:var(--p);line-height:1.35;padding:2px 4px;display:block;text-align:center}
+.arw.big{font-size:30px;margin-top:6px}
+.popt .arw{font-size:21px}.mem .arw{font-size:16px}
 </style>
 </head>
 <body>
@@ -654,7 +657,12 @@ function confetti(){
 }
 const PRAISE = ["رائع! 🌟", "ممتاز! 👏", "شاطر! 💪", "برافو! 🎉", "Well done! ⭐"];
 const praise = () => PRAISE[Math.floor(Math.random()*PRAISE.length)];
-function picWords(unit){ return unit.vocab.map(v => ({w:v[0], ar:v[2], pic:v[3], bad:v[5]||null})).filter(v => v.pic); }
+const OLDG = () => !!(DATA && DATA.grade >= 5);
+const cue = v => OLDG() ? `<span class="arw">${esc(v.ar)}</span>` : picOf(v.pic);
+const cueBig = v => OLDG() ? `${v.pic ? `<div>${picOf(v.pic)}</div>` : ""}<div class="arw big">${esc(v.ar)}</div>` : picOf(v.pic);
+function picWords(unit){ if (OLDG()) { const seen = new Set(); return unit.vocab.map(v => ({w:v[0], ar:v[2], pic:v[3], bad:v[5]||null})).filter(v => v.ar && !seen.has(v.ar) && seen.add(v.ar)); }
+  return unitPicWords(unit); }
+function unitPicWords(unit){ return unit.vocab.map(v => ({w:v[0], ar:v[2], pic:v[3], bad:v[5]||null})).filter(v => v.pic); }
 function bestGame(unit, g){ return store.get("game." + unit.id + "." + g, 0); }
 function saveGame(unit, g, s){ if (s > bestGame(unit, g)) store.set("game." + unit.id + "." + g, s); }
 function gameEnd(el, unit, g, right, total, again){
@@ -668,7 +676,7 @@ function gameEnd(el, unit, g, right, total, again){
       <button class="btn ghost" onclick="location.hash='#/${unit.id}/games'">ألعاب ثانية 🎮</button></div></div>`;
   $("#gagain").onclick = again;
 }
-const GAMES = [
+const GAMES_K = [
   {id:"listen", ic:"👂", ar:"اسمع واختار الصورة", d:"اسمع الكلمة واضغط على صورتها"},
   {id:"match", ic:"🔗", ar:"وصّل الصورة بالكلمة", d:"اضغط على صورة وبعدين على كلمتها"},
   {id:"memory", ic:"🧠", ar:"لعبة الذاكرة", d:"اقلب كرتين ولاقي الصورة مع كلمتها"},
@@ -676,17 +684,26 @@ const GAMES = [
   {id:"missing", ic:"🧩", ar:"الحرف الناقص", d:"اختار الحرف اللي ناقص"},
   {id:"balloon", ic:"🎈", ar:"فرقع البالون", d:"اسمع الكلمة وفرقع بالونها"}
 ];
+const GAMES_O = [
+  {id:"listen", ic:"👂", ar:"اسمع واختار المعنى", d:"اسمع الكلمة واختار معناها بالعربي"},
+  {id:"match", ic:"🔗", ar:"وصّل الكلمة بمعناها", d:"اضغط على المعنى وبعدين على الكلمة"},
+  {id:"memory", ic:"🧠", ar:"لعبة الذاكرة", d:"اقلب كرتين ولاقي الكلمة مع معناها"},
+  {id:"letters", ic:"🔤", ar:"رتّب الحروف", d:"اقرأ المعنى وكوّن الكلمة من الحروف"},
+  {id:"missing", ic:"🧩", ar:"الحرف الناقص", d:"اختار الحرف اللي ناقص"},
+  {id:"balloon", ic:"🎈", ar:"فرقع البالون", d:"اسمع الكلمة وفرقع بالونها"}
+];
+const GAMESL = () => OLDG() ? GAMES_O : GAMES_K;
 function gamesView(unit, gid){
   setBack(true, gid ? "#/" + unit.id + "/games" : "#/" + unit.id);
   const W = picWords(unit);
   if (!gid) {
     app.innerHTML = `<h1>🎮 ألعاب الوحدة ${unit.num}</h1>
       <div class="tip">العب وتعلّم كلمات الوحدة! كل لعبة بتاخذ فيها نجوم ⭐</div>
-      <div class="ggrid">${GAMES.filter(g => !((g.id === "listen" || g.id === "balloon") && !synth)).map(g => `<button class="gcard" onclick="location.hash='#/${unit.id}/games/${g.id}'">
+      <div class="ggrid">${GAMESL().filter(g => !((g.id === "listen" || g.id === "balloon") && !synth)).map(g => `<button class="gcard" onclick="location.hash='#/${unit.id}/games/${g.id}'">
         <span class="gic">${g.ic}</span><b>${g.ar}</b><span class="gd">${g.d}</span><span class="gst">${starStr(bestGame(unit, g.id))}</span></button>`).join("")}</div>`;
     return;
   }
-  const g = GAMES.find(x => x.id === gid); if (!g) return gamesView(unit);
+  const g = GAMESL().find(x => x.id === gid); if (!g) return gamesView(unit);
   app.innerHTML = `<h1>${g.ic} ${g.ar}</h1><div id="gv"></div>`;
   const gv = $("#gv");
   ({listen:gListen, match:gMatch, memory:gMemory, letters:gLetters, missing:gMissing, balloon:gBalloon})[gid](gv, unit, W);
@@ -695,9 +712,9 @@ function gListen(el, unit, W){
   const qs = shuffle(W).slice(0, 8); let qi = 0, right = 0;
   const ask = () => {
     if (qi >= qs.length) return gameEnd(el, unit, "listen", right, qs.length, () => gListen(el, unit, W));
-    const v = qs[qi], opts = shuffle([v, ...shuffle(W.filter(x => x.pic !== v.pic && x.w !== v.w)).slice(0, 3)]);
+    const v = qs[qi], opts = shuffle([v, ...shuffle(W.filter(x => (OLDG() ? x.ar !== v.ar : x.pic !== v.pic) && x.w !== v.w)).slice(0, 3)]);
     el.innerHTML = `<div class="cnt">${qi+1} / ${qs.length}</div><button class="bigplay" id="pl">🔊 اسمع الكلمة</button>
-      <div class="pgrid">${opts.map((o, k) => `<button class="popt" data-k="${k}">${picOf(o.pic)}</button>`).join("")}</div><div class="msg" id="gm"></div>`;
+      <div class="pgrid">${opts.map((o, k) => `<button class="popt" data-k="${k}">${cue(o)}</button>`).join("")}</div><div class="msg" id="gm"></div>`;
     const say = () => speak(v.w, 0.75); $("#pl").onclick = say; say(); let tried = false;
     el.querySelectorAll(".popt").forEach(b => b.onclick = () => { const o = opts[+b.dataset.k];
       if (o === v) { b.classList.add("right"); beep(true); if (!tried) right++; $("#gm").className = "msg good"; $("#gm").innerHTML = praise() + ` <bdi class="en">${esc(v.w)}</bdi>`;
@@ -711,7 +728,7 @@ function gMatch(el, unit, W){
   const round = () => {
     if (rounds >= 2) return gameEnd(el, unit, "match", Math.max(0, right - mistakes), right, () => gMatch(el, unit, W));
     const set = shuffle(W).slice(0, 4), L = shuffle(set), R = shuffle(set); let selP = null, done = 0;
-    el.innerHTML = `<div class="cnt">الجولة ${rounds+1} من 2</div><div class="mgrid"><div class="mcol">${L.map((v, k) => `<button class="mp" data-k="${k}">${picOf(v.pic)}</button>`).join("")}</div>
+    el.innerHTML = `<div class="cnt">الجولة ${rounds+1} من 2</div><div class="mgrid"><div class="mcol">${L.map((v, k) => `<button class="mp" data-k="${k}">${cue(v)}</button>`).join("")}</div>
       <div class="mcol">${R.map((v, k) => `<button class="mw en" data-k="${k}">${esc(v.w)}</button>`).join("")}</div></div><div class="msg" id="gm"></div>`;
     const ps = el.querySelectorAll(".mp"), ws = el.querySelectorAll(".mw"), cols = ["#ff4d8d","#28c1d6","#ffb400","#3bc36b"];
     ps.forEach(b => b.onclick = () => { if (b.classList.contains("done")) return; ps.forEach(x => x.classList.remove("sel")); b.classList.add("sel"); selP = L[+b.dataset.k]; speak(selP.w, 0.8); });
@@ -729,7 +746,7 @@ function gMemory(el, unit, W){
   const set = shuffle(W).slice(0, 6);
   const cards = shuffle(set.flatMap(v => [{v, k:"p"}, {v, k:"w"}]));
   let open = [], found = 0, moves = 0, lock = false;
-  el.innerHTML = `<div class="cnt" id="mv">المحاولات: 0</div><div class="memg">${cards.map((c, i) => `<button class="mem" data-i="${i}"><span class="mf">❓</span><span class="mb ${c.k === "w" ? "en" : ""}">${c.k === "p" ? picOf(c.v.pic) : esc(c.v.w)}</span></button>`).join("")}</div>`;
+  el.innerHTML = `<div class="cnt" id="mv">المحاولات: 0</div><div class="memg">${cards.map((c, i) => `<button class="mem" data-i="${i}"><span class="mf">❓</span><span class="mb ${c.k === "w" ? "en" : ""}">${c.k === "p" ? cue(c.v) : esc(c.v.w)}</span></button>`).join("")}</div>`;
   el.querySelectorAll(".mem").forEach(b => b.onclick = () => {
     if (lock || b.classList.contains("op")) return; const c = cards[+b.dataset.i];
     b.classList.add("op"); open.push([b, c]); if (c.k === "w") speak(c.v.w, 0.8);
@@ -748,7 +765,7 @@ function gLetters(el, unit, W){
     const v = qs[qi], L = v.w.toLowerCase().split(""); let tiles = shuffle(L.map((c, i) => ({c, i})));
     if (tiles.every((t, k) => t.i === k) && L.length > 1) tiles.reverse();
     let built = [], miss = 0;
-    el.innerHTML = `<div class="cnt">${qi+1} / ${qs.length}</div><div class="bigpic">${picOf(v.pic)}</div>
+    el.innerHTML = `<div class="cnt">${qi+1} / ${qs.length}</div><div class="bigpic">${cueBig(v)}</div>
       ${synth ? `<button class="say" id="sy">🔊 اسمع</button>` : ""}
       <div class="slots en">${L.map(() => `<span class="slot"></span>`).join("")}</div>
       <div class="tiles en">${tiles.map((t, k) => `<button class="tile" data-k="${k}">${t.c}</button>`).join("")}</div><div class="msg" id="gm"></div>`;
@@ -768,7 +785,7 @@ function gMissing(el, unit, W){
     if (qi >= qs.length) return gameEnd(el, unit, "missing", right, qs.length, () => gMissing(el, unit, W));
     const v = qs[qi], w = v.w.toLowerCase(), pos = Math.floor(Math.random() * w.length), c = w[pos];
     const bad = (v.bad && v.bad[pos]) || ""; const opts = shuffle([c, ...shuffle(ABC.split("").filter(x => x !== c && bad.indexOf(x) < 0)).slice(0, 2)]);
-    el.innerHTML = `<div class="cnt">${qi+1} / ${qs.length}</div><div class="bigpic">${picOf(v.pic)}</div>
+    el.innerHTML = `<div class="cnt">${qi+1} / ${qs.length}</div><div class="bigpic">${cueBig(v)}</div>
       <div class="gap en">${w.split("").map((x, k) => k === pos ? `<span class="hole">?</span>` : x).join("")}</div>
       <div class="lopts en">${opts.map(o => `<button class="lopt">${o}</button>`).join("")}</div><div class="msg" id="gm"></div>`;
     let tried = false;
@@ -789,7 +806,7 @@ function gBalloon(el, unit, W){
       <div class="sky">${opts.map((o, k) => `<button class="bal en" data-k="${k}" style="--c:${cols[(k+qi)%5]};animation-delay:${k*0.35}s">${esc(o.w)}</button>`).join("")}</div><div class="msg" id="gm"></div>`;
     const say = () => speak(v.w, 0.75); $("#pl").onclick = say; say(); let tried = false;
     el.querySelectorAll(".bal").forEach(b => b.onclick = () => { const o = opts[+b.dataset.k];
-      if (o === v) { b.classList.add("pop"); beep(true); if (!tried) right++; $("#gm").className = "msg good"; $("#gm").innerHTML = praise() + " " + picOf(v.pic);
+      if (o === v) { b.classList.add("pop"); beep(true); if (!tried) right++; $("#gm").className = "msg good"; $("#gm").innerHTML = praise() + " " + cue(v);
         el.querySelectorAll(".bal").forEach(x => x.disabled = true); setTimeout(() => { qi++; ask(); }, 1300); }
       else { tried = true; beep(false); b.classList.add("shake"); setTimeout(() => b.classList.remove("shake"), 500); say(); } });
   };
